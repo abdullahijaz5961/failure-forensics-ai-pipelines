@@ -2,13 +2,15 @@
 
 # 🔬 Failure Forensics for AI Pipelines
 
-### Trace exploration, root-cause diagnosis, and regression feedback for multi-step AI systems
+### Trace Exploration, Root-Cause Diagnosis, and Regression Feedback
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Service-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-Tracing-000000?style=for-the-badge&logo=opentelemetry&logoColor=white)](https://opentelemetry.io/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-F7DF1E?style=for-the-badge)](LICENSE)
+
+**An observability system for identifying where and why multi-step AI pipelines fail.**
 
 </div>
 
@@ -16,261 +18,122 @@
 
 ## Overview
 
-Failure Forensics instruments a four-step document AI pipeline, stores every intermediate transformation, diagnoses the first meaningful quality drop, and converts confirmed failures into reusable regression cases.
+Failure Forensics instruments every stage of a multi-step document-processing pipeline.
 
-The project runs locally without an API key. An optional OpenAI provider is included for structured provider calls, while the deterministic pipeline keeps demonstrations and tests reproducible.
+Each execution receives a unique trace containing the input, output, prompt, raw response, latency, token usage, confidence, and errors for every step. When the final result is flagged as incorrect, the system walks backwards through the trace to identify the first meaningful quality degradation.
 
-## Main capabilities
+Confirmed failures are converted into reusable evaluation cases, creating a continuous feedback loop between production observability and regression testing.
 
-| Capability | Implementation |
-|---|---|
-| Multi-step pipeline | Intake, extraction, classification, and document-specific summarization |
-| Typed intermediate data | Pydantic models at every pipeline boundary |
-| Trace instrumentation | One decorator captures input, output, prompt, raw response, tokens, latency, confidence, and errors |
-| OpenTelemetry | Each pipeline step also creates an OpenTelemetry span |
-| Durable traces | Full JSON trace files plus SQLite metadata index |
-| Root-cause analysis | Backward evidence analysis across five failure categories |
-| Visual explorer | Streamlit node view with step inspection and side-by-side input/output |
-| Human flagging | Confirm or override diagnosis and add corrected output |
-| Feedback-to-eval loop | Confirmed failures become versioned evaluation cases |
-| Regression tracking | Re-runs known failures and tracks resolution rate over time |
-| Failure analytics | Failure type, failing step, failure rate, diagnosis time, and trends |
-| Deployment | FastAPI, Docker Compose, and GitHub Actions |
-
-## Pipeline
+## Reference Pipeline
 
 ```mermaid
 flowchart LR
-    A[Raw document] --> B[Intake]
-    B --> C[Entity extraction]
-    C --> D[Document classification]
-    D --> E[Structured summarization]
+    I[Intake] --> E[Entity Extraction]
+    E --> C[Document Classification]
+    C --> S[Structured Summarisation]
 
-    B -. traced span .-> F[Trace record]
-    C -. traced span .-> F
-    D -. traced span .-> F
-    E -. traced span .-> F
+    I -. trace .-> T[(Trace Store)]
+    E -. trace .-> T
+    C -. trace .-> T
+    S -. trace .-> T
 
-    F --> G[(JSON + SQLite)]
-    G --> H[Backward analyzer]
-    H --> I[Root cause + evidence]
-    I --> J[Human confirmation]
-    J --> K[Eval dataset]
-    K --> L[Regression reruns]
+    T --> A[Backward Trace Analyser]
+    A --> R[Root-Cause Diagnosis]
+    R --> F[Human Confirmation]
+    F --> D[Regression Dataset]
 ```
 
-## Failure taxonomy
+## Core Capabilities
 
-| Category | Meaning |
+| Capability | Description |
 |---|---|
-| `extraction_hallucination` | Extracted entity does not exist in the source |
-| `misclassification` | Document type is inconsistent with source evidence |
-| `propagation_error` | A bad or unverified upstream value contaminates a later step |
-| `prompt_failure` | A step ignores its required output contract |
-| `context_loss` | Important earlier information is dropped from the final result |
+| Typed pipeline stages | Pydantic contracts for every intermediate transformation |
+| Trace instrumentation | Captures inputs, outputs, prompts, responses, latency, tokens, and errors |
+| OpenTelemetry integration | Creates standards-based spans for every pipeline stage |
+| Confidence tracking | Records a confidence value for each intermediate output |
+| Durable trace storage | Saves full traces as JSON with searchable SQLite metadata |
+| Backward analysis | Identifies the earliest step associated with a quality drop |
+| Failure classification | Categorises common AI-pipeline failure modes |
+| Evidence generation | Shows the exact input and output responsible for the diagnosis |
+| Human feedback | Allows confirmation, correction, or diagnosis override |
+| Evaluation feedback loop | Converts confirmed failures into regression cases |
+| Visual trace explorer | Displays pipeline nodes and detailed span information |
+| Failure analytics | Reports failure rates, root causes, affected stages, and resolution trends |
 
-## Project structure
+## Failure Taxonomy
 
-```text
-failure-forensics-ai-pipelines/
-├── .github/workflows/ci.yml
-├── dashboard/
-│   ├── app.py
-│   └── Dockerfile
-├── data/
-│   ├── eval_cases.json
-│   └── traces/
-├── docs/ARCHITECTURE.md
-├── scripts/demo_documents.py
-├── src/failure_forensics/
-│   ├── analyzer.py
-│   ├── app.py
-│   ├── cli.py
-│   ├── llm.py
-│   ├── pipeline.py
-│   ├── schemas.py
-│   ├── service.py
-│   ├── settings.py
-│   ├── storage.py
-│   ├── telemetry.py
-│   └── tracing.py
-├── tests/
-├── .env.example
-├── Dockerfile
-├── docker-compose.yml
-├── GITHUB_SETUP.md
-└── pyproject.toml
-```
+| Failure Type | Description |
+|---|---|
+| Extraction hallucination | An extracted entity does not appear in the source |
+| Misclassification | The document is assigned to the wrong category |
+| Propagation error | A valid upstream result is misinterpreted by a later stage |
+| Prompt failure | The model ignores or violates the requested output contract |
+| Context loss | Important source information disappears between stages |
 
-## Local setup on Windows
+## Trace Model
 
-```powershell
-git clone https://github.com/YOUR_USERNAME/failure-forensics-ai-pipelines.git
-cd failure-forensics-ai-pipelines
+Every trace records:
 
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+- trace identifier;
+- pipeline status;
+- start and completion timestamps;
+- stage-level spans;
+- serialised inputs and outputs;
+- model prompt and raw response;
+- confidence and quality scores;
+- latency and token usage;
+- root-cause diagnosis;
+- human feedback and corrected result.
 
-python -m pip install --upgrade pip
-pip install -e ".[dev,dashboard]"
-Copy-Item .env.example .env
-```
+## Engineering Highlights
 
-Start the API:
+- Decorator-based instrumentation
+- Pydantic serialisation
+- OpenTelemetry spans
+- SQLite metadata indexing
+- JSON trace archives
+- Backward evidence analysis
+- Human-in-the-loop correction
+- Automatic evaluation-case creation
+- FastAPI trace-management service
+- Streamlit visual explorer
+- Regression and failure analytics
+- Deterministic offline execution
 
-```powershell
-forensics serve
-```
+## Technology Stack
 
-Open API documentation:
+| Layer | Technology |
+|---|---|
+| API | FastAPI |
+| Validation | Pydantic |
+| Tracing | OpenTelemetry and custom spans |
+| Storage | SQLite and JSON |
+| Visualisation | Streamlit |
+| Model integration | Offline adapter with optional external provider |
+| Deployment | Docker and Docker Compose |
+| Testing | Pytest |
 
-```text
-http://localhost:8100/docs
-```
+## Design Principles
 
-Start the dashboard in a second terminal:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-streamlit run dashboard/app.py
-```
-
-Open:
-
-```text
-http://localhost:8501
-```
-
-## Create the 50-document demo
-
-```powershell
-forensics seed-demo --count 50
-```
-
-This creates healthy and deliberately degraded traces across extraction hallucination, misclassification, prompt failure, and context loss scenarios.
-
-Refresh the dashboard after seeding.
-
-## Try the API
-
-```powershell
-$body = @{
-  document = "Agreement between Alpha Ltd and Beta LLC. Either party may terminate with 30 days notice."
-  source_format = "text"
-  inject_failure = "extraction_hallucination"
-} | ConvertTo-Json
-
-$trace = Invoke-RestMethod `
-  -Method Post `
-  -Uri "http://localhost:8100/v1/pipeline/run" `
-  -ContentType "application/json" `
-  -Body $body
-
-$trace.trace_id
-```
-
-Diagnose it:
-
-```powershell
-Invoke-RestMethod `
-  -Method Post `
-  -Uri "http://localhost:8100/v1/traces/$($trace.trace_id)/diagnose"
-```
-
-## API endpoints
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| `GET` | `/health` | Service health |
-| `POST` | `/v1/pipeline/run` | Process a document and create a trace |
-| `GET` | `/v1/traces` | List trace metadata |
-| `GET` | `/v1/traces/{trace_id}` | Read a complete trace |
-| `POST` | `/v1/traces/{trace_id}/diagnose` | Run root-cause analysis |
-| `POST` | `/v1/traces/{trace_id}/flag` | Confirm failure and create an eval case |
-| `GET` | `/v1/evals` | List accumulated eval cases |
-| `POST` | `/v1/evals/run` | Re-run known failures against the current pipeline |
-| `GET` | `/v1/analytics` | Failure and resolution metrics |
-
-## Flag a failure and create an eval case
-
-After diagnosing a trace:
-
-```powershell
-$flag = @{
-  corrected_output = @{
-    names = @("Alpha Ltd", "Beta LLC")
-  }
-  notes = "Removed the hallucinated person name."
-} | ConvertTo-Json -Depth 5
-
-Invoke-RestMethod `
-  -Method Post `
-  -Uri "http://localhost:8100/v1/traces/$($trace.trace_id)/flag" `
-  -ContentType "application/json" `
-  -Body $flag
-```
-
-The new case is appended to:
-
-```text
-data/eval_cases.json
-```
-
-## Run the regression suite
-
-```powershell
-forensics run-evals
-```
-
-The run records the number of known cases, resolved cases, and resolution rate. The dashboard displays the trend across repeated eval runs.
-
-## Provider configuration
-
-The default mode is local:
-
-```env
-LLM_PROVIDER=mock
-```
-
-Optional OpenAI mode:
-
-```env
-LLM_PROVIDER=openai
-OPENAI_API_KEY=your_key
-OPENAI_MODEL=gpt-4o-mini
-```
-
-Never commit `.env` or provider credentials.
-
-## Docker
-
-```powershell
-Copy-Item .env.example .env
-docker compose up --build
-```
-
-Services:
-
-- API: `http://localhost:8100`
-- Dashboard: `http://localhost:8502`
-
-## Tests
-
-```powershell
-pytest -q
-```
-
-## GitHub
-
-See [`GITHUB_SETUP.md`](GITHUB_SETUP.md) for the repository name and exact publishing commands.
+1. Every pipeline transformation should remain independently inspectable.
+2. Final-output failures should be traced to evidence, not guessed.
+3. Observability data should become evaluation data.
+4. Human corrections should improve future regression coverage.
+5. Debugging information must remain structured and queryable.
 
 ## Security
 
-- Do not store sensitive source documents without a retention policy.
-- Redact personal data before using external model providers.
-- Keep API keys in environment variables or a secret manager.
-- Treat automated diagnoses as engineering evidence, not unquestionable truth.
+- Trace payloads may contain document content and must be handled as sensitive data.
+- Provider credentials are loaded through environment variables.
+- Production documents should be redacted before external model calls.
+- Access to traces and corrections should be restricted in production deployments.
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+This project is licensed under the [MIT License](LICENSE).
+
+<div align="center">
+
+**Failure Forensics — turning opaque AI failures into traceable engineering evidence.**
+
+</div>
